@@ -1847,17 +1847,36 @@ upload_port = <span id="currentIP2" style="color: #10b981; font-weight: bold;">L
       const weekAgo = now - (7 * 24 * 3600);
       const monthAgo = now - (30 * 24 * 3600);
       
-      // Finde Messwerte
-      const todayStart = history.find(m => m.timestamp >= todayTimestamp);
-      const weekStart = history.find(m => m.timestamp >= weekAgo);
-      const monthStart = history.find(m => m.timestamp >= monthAgo);
       const latest = history[history.length - 1];
       const oldest = history[0];
       
+      // Hilfsfunktion: Finde den besten Startpunkt für eine Periode
+      // Nimmt entweder den ersten Wert >= cutoff ODER den letzten Wert davor
+      function findBestStart(cutoffTime) {
+        // Finde ersten Wert im Zeitraum
+        let inRange = history.find(m => m.timestamp >= cutoffTime);
+        if (inRange) return inRange;
+        
+        // Kein Wert im Zeitraum - nimm den letzten Wert VOR dem Zeitraum
+        for (let i = history.length - 1; i >= 0; i--) {
+          if (history[i].timestamp < cutoffTime) {
+            return history[i];
+          }
+        }
+        
+        // Fallback: ältester Wert
+        return oldest;
+      }
+      
+      // Finde Messwerte mit verbesserter Logik
+      const todayStart = findBestStart(todayTimestamp);
+      const weekStart = findBestStart(weekAgo);
+      const monthStart = findBestStart(monthAgo);
+      
       // Berechne Differenzen
-      const todayDiff = todayStart ? latest.volume - todayStart.volume : 0;
-      const weekDiff = weekStart ? latest.volume - weekStart.volume : 0;
-      const monthDiff = monthStart ? latest.volume - monthStart.volume : 0;
+      const todayDiff = latest.volume - todayStart.volume;
+      const weekDiff = latest.volume - weekStart.volume;
+      const monthDiff = latest.volume - monthStart.volume;
       const totalDiff = latest.volume - oldest.volume;
       const daysSinceStart = (latest.timestamp - oldest.timestamp) / 86400;
       const avgPerDay = daysSinceStart > 0 ? totalDiff / daysSinceStart : 0;
