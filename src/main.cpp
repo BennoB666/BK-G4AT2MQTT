@@ -1530,7 +1530,7 @@ upload_port = <span id="currentIP2" style="color: #10b981; font-weight: bold;">L
         <div style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(168, 85, 247, 0.15) 100%); border: 1px solid #818cf8; border-radius: 12px; padding: 20px; margin-top: 20px;">
           <div style="color: var(--text-primary); margin-bottom: 12px;"><strong style="color: #818cf8; font-size: 1.1em;">&#128218; Aktuell:</strong></div>
           <div style="color: var(--text-primary); line-height: 1.8;">
-            <div style="margin-bottom: 8px;">Version: <code style="background: rgba(99, 102, 241, 0.2); color: #818cf8; padding: 4px 10px; border-radius: 6px; font-weight: bold;">2.0.0</code></div>
+            <div style="margin-bottom: 8px;">Version: <code style="background: rgba(99, 102, 241, 0.2); color: #818cf8; padding: 4px 10px; border-radius: 6px; font-weight: bold;">2.0.1</code></div>
             <div style="margin-bottom: 8px;">IP-Adresse: <code id="currentIP3" style="background: rgba(16, 185, 129, 0.2); color: #10b981; padding: 4px 10px; border-radius: 6px; font-weight: bold;">Lädt...</code></div>
             <div>Hostname: <code style="background: rgba(99, 102, 241, 0.2); color: #818cf8; padding: 4px 10px; border-radius: 6px; font-weight: bold;">esp32-gas.local</code></div>
           </div>
@@ -2101,9 +2101,9 @@ upload_port = <span id="currentIP2" style="color: #10b981; font-weight: bold;">L
       const filteredData = filterHistoryByTimeRange(fullHistoryData);
       drawChart(filteredData);
       
-      // Update statistics based on filtered time range
+      // Update statistics based on full history (not filtered)
       fetch('/api/data').then(r => r.json()).then(data => {
-        updateConsumptionStats(filteredData, data.calorific, data.correction);
+        updateConsumptionStats(fullHistoryData, data.calorific, data.correction);
       }).catch(e => console.error('Fehler beim Laden der Konfiguration:', e));
     }
     
@@ -2153,22 +2153,49 @@ upload_port = <span id="currentIP2" style="color: #10b981; font-weight: bold;">L
         y: point.volume
       }));
       
-      // Zeitachse-Einheit basierend auf Zeitrange
+      // Min/Max-Zeitpunkte für die Achse bestimmen
+      const timestamps = chartData.map(d => d.x);
+      const minTime = Math.min(...timestamps);
+      const maxTime = Math.max(...timestamps);
+      
+      // Zeitachse-Einheit und Formate basierend auf Zeitrange
       let timeUnit = 'hour';
-      let displayFormats = {hour: 'HH:mm'};
-      let tooltipFormat = 'dd.MM HH:mm';
+      let displayFormats = {};
+      let tooltipFormat = 'dd.MM.yyyy HH:mm';
+      let stepSize = undefined;
       
       if (timeRangeHours === 0 || timeRangeHours > 720) {
+        // Alle Daten oder > 30 Tage: Monatsansicht
         timeUnit = 'month';
-        displayFormats = {month: 'MMM yyyy'};
-        tooltipFormat = 'MMM yyyy';
-      } else if (timeRangeHours > 168) {
-        timeUnit = 'day';
-        displayFormats = {day: 'dd.MM'};
+        displayFormats = {
+          month: 'MMM yyyy',
+          day: 'dd.MM.yyyy'
+        };
         tooltipFormat = 'dd.MM.yyyy';
-      } else if (timeRangeHours > 24) {
+      } else if (timeRangeHours >= 168) {
+        // 7-30 Tage: Tagesansicht
         timeUnit = 'day';
-        displayFormats = {day: 'dd.MM HH:mm'};
+        displayFormats = {
+          day: 'dd.MM',
+          hour: 'dd.MM HH:mm'
+        };
+        tooltipFormat = 'dd.MM.yyyy HH:mm';
+      } else if (timeRangeHours === 24) {
+        // 24 Stunden: Stundenansicht
+        timeUnit = 'hour';
+        displayFormats = {
+          hour: 'HH:mm',
+          minute: 'HH:mm'
+        };
+        tooltipFormat = 'dd.MM HH:mm';
+        stepSize = 2; // Alle 2 Stunden ein Label
+      } else {
+        // < 24 Stunden: Stundenansicht
+        timeUnit = 'hour';
+        displayFormats = {
+          hour: 'HH:mm',
+          minute: 'HH:mm'
+        };
         tooltipFormat = 'dd.MM HH:mm';
       }
       
@@ -2236,15 +2263,21 @@ upload_port = <span id="currentIP2" style="color: #10b981; font-weight: bold;">L
               time: {
                 unit: timeUnit,
                 displayFormats: displayFormats,
-                tooltipFormat: tooltipFormat
+                tooltipFormat: tooltipFormat,
+                stepSize: stepSize
               },
+              min: minTime,
+              max: maxTime,
               grid: {
                 color: 'rgba(0, 0, 0, 0.05)'
               },
               ticks: {
                 color: '#666',
                 maxRotation: 45,
-                minRotation: 0
+                minRotation: 0,
+                autoSkip: true,
+                autoSkipPadding: 10,
+                maxTicksLimit: 12
               }
             },
             y: {
